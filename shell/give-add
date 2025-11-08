@@ -1,0 +1,81 @@
+#!/bin/dash
+
+# check if there are enough arguments
+# give-add <assignment> <solution> <autotests> <automarking>
+# Create .give directory if it doesn't exist
+
+if [ "$#" -ne 4 ]; then
+    echo "usage: give-add <assignment> <solution> <autotests> <automarking>" \
+         >&2
+    exit 1
+fi
+
+assignment="$1"
+solution="$2"
+autotests="$3"
+automarking="$4"
+
+if [ ! -d ".give" ]; then
+    mkdir ".give"
+    echo "directory .give created"
+fi
+
+# Assignment name validation
+if echo "$assignment" | grep -vqE '^[a-z][a-zA-Z0-9_]*$'; then
+    echo "give-add: invalid assignment: $assignment">&2
+    exit 1
+fi
+
+# Check if the assignment already exists
+if [ -d ".give/$assignment" ]; then
+    echo "give-add: assignment $assignment already exists">&2
+    exit 1
+fi
+
+# Check if files exist
+for file in "$solution" "$autotests" "$automarking"; do
+    if [ ! -f "$file" ]; then
+        echo "give-add: $file: No such file or directory">&2
+        exit 1
+    fi
+done
+
+testLine=1
+while IFS= read -r line; do
+    # skip the empty line and command line
+    if echo "$line" | grep -qE '^$|^#'; then
+        testLine=$((testLine+1))
+        continue
+    fi
+
+    echo "$line" | tr '\n' ' ' > temp
+    if  grep -vqE '[^|]*\|[^|]*\|[^|]*\|[^|]*$' temp; then
+        echo "give-add: $autotests:$testLine: invalid line: $line"
+        exit 0
+    fi
+    rm temp
+    testLine=$((testLine + 1))
+done < "$autotests"
+
+markLine=1
+while IFS= read -r line; do
+    # skip the empty line and command line
+    if echo "$line" | grep -qE '^$|^#'; then
+        markLine=$((markLine+1))
+        continue
+    fi
+
+    echo "$line" | tr '\n' ' ' > temp
+    if grep -vqE '^[a-zA-Z1-9\_\-\.]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*$' temp; then
+        echo "give-add: $automarking:$markLine: invalid line: $line"
+        exit 1
+    fi
+    rm temp
+    markLine=$((markLine + 1))
+done < "$automarking"
+
+# Create assignment directory and copy files
+mkdir ".give/$assignment"
+cp "$solution" ".give/$assignment/_SOLUTION"
+cp "$autotests" "$automarking" ".give/$assignment"
+echo "assignment $assignment created"

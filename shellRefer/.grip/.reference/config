@@ -1,0 +1,9 @@
+[core]
+	repositoryformatversion = 0
+	fileMode = false
+	bare = false
+	logallrefupdates = true
+	worktree = /import/adams/3/z5483905/comp2041/ass1Refer
+[user]
+	email = grip@example.com
+	name = grip

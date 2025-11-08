@@ -1,0 +1,36 @@
+#!/bin/dash
+if [ ! -d ".give" ]; then
+    echo "give-status: give directory .give not found" >&2
+    exit 1
+fi
+
+if [ "$#" -ne 1 ]; then
+    echo "usage: give-status <zid>" >&2
+    exit 1
+fi
+
+zid=$1
+if ! echo "$zid" | grep -Eq '^z[0-9]{7}$'; then
+    echo "give-status: invalid zid: $zid" >&2
+    exit 1
+fi
+
+find=0
+
+for dir in .give/*; do
+    # Check the assignment in the give
+    assignment=$(basename "$dir")
+    for stuDir in .give/"$assignment"/*; do
+        stuZid=$(basename "$stuDir")
+        if [ "$stuZid" = "$zid" ]; then
+            subNum=$(wc -l < ".give/$assignment/$stuZid/_RECORD")
+            echo "* $subNum submissions for $assignment"
+            cat ".give/$assignment/$stuZid/_RECORD"
+            find=1
+        fi
+    done 
+done
+
+if [ "$find" -eq 0 ]; then
+    echo "no submissions for $zid"
+fi

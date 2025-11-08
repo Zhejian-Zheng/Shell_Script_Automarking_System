@@ -1,0 +1,254 @@
+#!/bin/dash
+
+if [ ! -d ".give" ]; then
+    echo "give-mark: give directory .give not found" >&2
+    exit 1
+fi
+
+# check if there is enough argument
+if [ "$#" -ne 1 ]; then
+    echo "usage: give-mark <assignment>" >&2
+    exit 1
+fi
+
+assignment=$1
+# check if the assignment exists
+if [ ! -d ".give/$assignment" ]; then
+    echo "give-mark: assignment $assignment not found" >&2
+    exit 1
+fi
+
+# get the file of marking
+markFile=""
+for file in .give/"$assignment"/*; do
+    if echo "$file" | grep -qE '.*\.automarking$'; then
+        markFile="$file"
+    fi
+done
+
+# check if the lines in the file are in correct format
+invalidLine=1
+while IFS= read -r line; do
+    # skip empty lines and comment lines
+    if echo "$line" | grep -qE '^$|^#'; then
+        invalidLine=$((invalidLine + 1))
+        continue
+    fi
+
+    echo "$line" | tr '\n' ' ' > temp
+    if grep -vqE '^[a-zA-Z1-9_\-\.]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*$' temp; then
+        echo "give-mark: $markFile:$invalidLine: invalid line: $line" >&2
+        exit 1
+    fi
+    rm temp
+done < "$markFile"
+
+# find the solution in the SOLUTION directory
+solutionFile=".give/$assignment/_SOLUTION"
+chmod +x "$solutionFile"
+
+
+# Main implementation
+for studir in .give/"$assignment"/z*; do
+    # Get the current student's zid
+    stuZid=$(basename "$studir")
+    # Get the last submission number
+    lastSubNum=$(wc -l < .give/"$assignment"/"$stuZid"/_RECORD)
+    # Get the last submission directory
+    lastSubDir="$studir/$lastSubNum"
+
+    # Get the last submission info
+    lastSubInfo=$(tail -n 1 ".give/$assignment/$stuZid/_RECORD")
+
+    # Get the last submission file
+    lastSubFile=""
+    for file in "$lastSubDir"/*; do
+        if [ -f "$file" ] && [ "$file" != "$lastSubDir/_TIMESTAMP" ]; then
+            lastSubFile="$file"
+            break
+        fi
+    done
+
+    echo "*** Student $stuZid - $lastSubInfo"
+    if [ ! -s "$markFile" ] || [ -z "$(cat "$markFile")" ]; then
+        echo No automarking
+        continue
+    fi
+
+    pass=0
+    fail=0
+    totalMark=0
+    stuMark=0
+
+    while IFS= read -r line; do
+        echo "$line" | tr '\n' ' '> temp
+        if grep -qE '^\s*$|^\s*#' < temp; then
+            continue
+        fi
+        rm temp
+
+        echo "$line" | tr '\n' ' '> temp
+        testName=$(cut -d '|' -f1 < temp | tr ' ' '\n')
+        arg=$(cut -d '|' -f2 < temp | tr ' ' '\n')
+        stdin=$(cut -d '|' -f3 < temp | tr ' ' '\n')
+        option=$(cut -d '|' -f4 < temp | tr ' ' '\n')
+        mark=$(cut -d '|' -f5 < temp | tr ' ' '\n')
+        totalMark=$((totalMark + mark))
+        rm temp
+        # Run the program with the given arguments and stdin 
+        # Run the program with the given arguments and stdin
+
+        # Options apply when comparing both 
+        # stdout and stderr to the correct output.
+
+        # .*output$ should only keep the standout
+        # .*stdErr$ should have the standard error and out
+        # Run the program with the given arguments and stdin
+        output=$(echo "$stdin" | $lastSubFile $arg 2>/dev/null)
+        exitStatus=$?
+
+        output=$(echo "$stdin" | \
+                $lastSubFile $arg 2>/dev/null ; printf x)
+        output=${output%x}
+
+        stderr=$(echo "$stdin" | $lastSubFile $arg 2>&1 1>/dev/null)
+        errExitStatus=$?
+
+        stderr=$(echo "$stdin" | \
+                $lastSubFile $arg 2>&1 1>/dev/null ; printf x)
+        stderr=${stderr%x}
+
+        expectOutput=$(echo "$stdin" | $solutionFile $arg 2>/dev/null)
+        expectExitStatus=$?
+
+        expectOutput=$(echo "$stdin" | \
+                      $solutionFile $arg 2>/dev/null ; printf x)
+        expectOutput=${expectOutput%x}
+
+        expectStderr=$(echo "$stdin" | $solutionFile $arg 2>&1 1>/dev/null)
+        expectedErrExitStatus=$?
+
+        expectStderr=$(echo "$stdin" | \
+                      $solutionFile $arg 2>&1 1>/dev/null ; printf x)
+        expectStderr=${expectStderr%x}
+
+        outputSize=$(echo "$stdin" | \
+                    $lastSubFile $arg 2>/dev/null | wc -c)
+
+        stderrSize=$(echo "$stdin" | \
+                    $lastSubFile $arg 2>&1 1>/dev/null | wc -c)
+
+        expectOutputSize=$(echo "$stdin" | \
+                          $solutionFile $arg 2>/dev/null | wc -c)
+
+        expectstderrSize=$(echo "$stdin" | \
+                          $solutionFile $arg 2>&1 1>/dev/null | wc -c)
+
+        outputNewline=$(echo "$output" | cat -A | grep -c "$")
+        stderrNewline=$(echo "$stderr" | cat -A | grep -c "$")
+        expectOutputNewline=$(echo "$expectOutput" | cat -A | grep -c "$")
+        expectStderrNewline=$(echo "$expectStderr" | cat -A | grep -c "$")
+
+        # get the line difference
+        stdoutDiff=$((expectOutputNewline - outputNewline))
+        stderrDiff=$((expectStderrNewline - stderrNewline))
+
+
+        if echo "$option" | grep -q "b"; then
+            output=$(echo "$output" | grep -vE '^$')
+            expectOutput=$(echo "$expectOutput" | grep -vE '^$')
+            stderr=$(echo "$stderr" | grep -vE '^$')
+            expectStderr=$(echo "$expectStderr" | grep -vE '^$')
+        fi
+        if echo "$option" | grep -q "c"; then
+            output=$(echo "$output" | tr '[:upper:]' '[:lower:]')
+            expectOutput=$(echo "$expectOutput" | tr '[:upper:]' '[:lower:]')
+            stderr=$(echo "$stderr" | tr '[:upper:]' '[:lower:]')
+            expectStderr=$(echo "$expectStderr" | tr '[:upper:]' '[:lower:]')
+        fi
+        if echo "$option" | grep -q "d"; then
+            output=$(echo "$output" | sed 's/[^0-9\n]//g')
+            expectOutput=$(echo "$expectOutput" | sed 's/[^0-9\n]//g')
+            stderr=$(echo "$stderr" | sed 's/[^0-9\n]//g')
+            expectStderr=$(echo "$expectStderr" | sed 's/[^0-9\n]//g')
+        fi
+        if echo "$option" | grep -q "w"; then
+            output=$(echo "$output" | tr -d ' \t')
+            expectOutput=$(echo "$expectOutput" | tr -d ' \t')
+            stderr=$(echo "$stderr" | tr -d ' \t')
+            expectStderr=$(echo "$expectStderr" | tr -d ' \t')
+        fi
+        
+
+        if [ -z "$expectOutput" ] && [ -n "$output" ]; then
+            echo "* Test $testName failed."
+            echo "--- No stdout expected, these $outputSize bytes produced:"
+            echo "$output"
+            fail=$((fail + 1))
+        # when expectOutput by there is no output
+        elif [ -z "$output" ] && [ -n "$expectOutput" ]; then
+            echo "* Test $testName failed."
+            echo -n "--- No stdout produced, "
+            echo "these $expectOutputSize bytes expected:"
+            echo "$expectOutput"
+            fail=$((fail + 1))
+        elif [ "$output" != "$expectOutput" ] ||
+             [ "$stderr" != "$expectStderr" ] || 
+             [ "$exitStatus" != "$expectExitStatus" ] ||
+             [ "$errExitStatus" != "$expectedErrExitStatus" ] || 
+             [ "$stdoutDiff" != 0 ] ||
+             [ "$stderrDiff" != 0 ]; then
+            echo "* Test $testName failed."
+            if [ "$stdoutDiff" != 0 ] || [ "$stderrDiff" != 0 ]; then
+                if [ "$stdoutDiff" = 1 ]; then
+                    echo "Missing newline at end of stdout"
+                fi
+                if [ "$stderrDiff" = 1 ]; then
+                    echo "Missing newline at end of stderr"
+                fi
+                if [ "$stdoutDiff" = -1 ]; then
+                    echo "Extra newline at end of stdout"
+                fi
+                if [ "$stderrDiff" = -1 ]; then
+                    echo "Extra newline at end of stderr"
+                fi
+                if [ "$exitStatus" != "$expectExitStatus" ]; then
+                    echo -n "Exit status of $exitStatus"
+                    echo " incorrect should be $expectExitStatus"
+                fi
+                fail=$((fail + 1))
+                continue
+            fi
+
+            if [ "$output" != "$expectOutput" ]; then
+                echo "--- Incorrect stdout of $outputSize bytes:"
+                echo "$output"
+                echo "--- Correct stdout is these $expectOutputSize bytes:"
+                echo "$expectOutput"
+            fi
+
+            if [ "$stderr" != "$expectStderr" ]; then
+                echo "--- Incorrect stderr of $stderrSize bytes:"
+                echo "$stderr"
+                echo "--- Correct stderr is these $expectstderrSize bytes:"
+                echo "$expectStderr"
+            fi
+
+            if [ "$exitStatus" != "$expectExitStatus" ]; then
+                echo -n "Exit status of $exitStatus "
+                echo "incorrect should be $expectExitStatus"
+            fi
+
+            fail=$((fail + 1))
+        else
+            pass=$((pass + 1))
+            stuMark=$((stuMark + mark))
+            echo "* Test $testName passed ($mark marks)."
+        fi
+
+    done < "$markFile"
+
+    echo -n "** $pass tests passed, $fail tests failed"
+    echo " - mark: $stuMark/$totalMark"
+
+done

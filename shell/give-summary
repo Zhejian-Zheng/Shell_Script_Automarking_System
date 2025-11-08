@@ -1,0 +1,28 @@
+#!/bin/dash
+
+if [ ! -d ".give" ]; then
+    echo "give-summary: give directory .give not found"
+    exit 1
+fi
+
+hasAssignment=0
+
+for dir in .give/*; do
+    if [ -d "$dir" ]; then
+        hasAssignment=1
+        assignment=$(echo "$dir" | cut -d '/' -f2)
+        stuNum=0
+        
+        for stuDir in "$dir"/*; do
+            if [ -d "$stuDir" ]; then
+                stuNum=$((stuNum + 1))
+            fi
+        done
+
+        echo "assignment $assignment: submissions from $stuNum students"
+    fi
+done
+
+if [ "$hasAssignment" -eq 0 ]; then
+    echo "no assignments"
+fi

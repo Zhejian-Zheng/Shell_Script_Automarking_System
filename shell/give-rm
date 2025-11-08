@@ -1,0 +1,25 @@
+#!/bin/dash
+
+if [ ! -d ".give" ]; then
+    echo "give-rm: give directory .give not found" >&2
+    exit 1
+fi
+
+if [ "$#" -ne 1 ]; then
+    echo "usage: give-rm <assignment>" >&2
+    exit 1
+fi
+
+rmDir=$1
+
+for dir in .give/*; do
+    dirName=$(echo "$dir" | cut -d '/' -f2)
+    if [ "$dirName" = "$rmDir" ]; then
+        rm -r "$dir"
+        echo "assignment $rmDir removed"
+        exit 0
+    fi
+done
+
+echo "give-rm: assignment $rmDir not found" >&2
+exit 1

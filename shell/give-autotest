@@ -1,0 +1,246 @@
+#!/bin/dash
+
+if [ ! -d ".give" ]; then
+    echo "give-autotest: give directory .give not found" >&2
+    exit 1
+fi
+
+# check if there is enough argunment
+if [ "$#" -ne 2 ]; then
+    echo "usage: give-autotest <assignment> <filename>" >&2
+    exit 1
+fi
+
+assignment=$1
+filename=$2
+
+# check the validation of the assignment
+if [ ! -d ".give/$assignment" ]; then
+    echo "give-autotest: assignment $assignment not found" >&2
+    exit 1
+fi
+
+#check if the file is valid
+if [ ! -f "$filename" ]; then
+    echo "give-autotest: $filename not found" >&2
+    exit 1
+fi
+
+# check is the file name is under valid format
+if ! echo "$filename" | grep -qE '[a-zA-Z0-9\_\-\.\/]*$'; then
+    echo "give-autotest: invalid filename: $filename" >&2
+    exit 1
+fi
+
+# check if the test file is under valid format
+testFile=""
+for file in .give/"$assignment"/*; do
+    if echo "$file" | grep -qE '.*\.autotests$'; then
+        testFile="$file"
+        break
+    fi
+done
+
+if [ -z "$testFile" ]; then
+    echo No automarking
+    exit 1
+fi
+
+# check the autotest input is valid
+while IFS= read -r line; do
+    # skip the empty line and command line
+    if echo "$line" | grep -qE '^$|^#'; then
+        continue
+    fi
+
+    # Validate each line format
+    echo "$line" | tr '\n' ' ' > temp
+    if  grep -vqE '^[a-z][a-zA-Z0-9_]*\|[^|]*\|[^|]*\|[^|]*$' temp; then
+        echo "give-autotest: invalid line: $line" >&2
+        exit 1
+    fi
+    rm temp
+done < "$testFile"  
+
+# find the solution in the SOLUTION directory
+solutionFile=".give/$assignment/_SOLUTION"
+chmod +x "$solutionFile"
+
+# looping check the file
+pass=0
+fail=0
+while IFS= read -r line; do
+    # ignore the empty line and command
+    echo "$line" | tr '\n' ' '> temp
+    if grep -qE '^\s*$|^\s*#' < temp; then
+        continue
+    fi
+    rm temp
+
+    # get all the info from the test line
+    echo "$line" | tr '\n' ' '> temp
+    testName=$(cut -d '|' -f1 < temp | tr ' ' '\n')
+    arg=$(cut -d '|' -f2 < temp | tr ' ' '\n')
+    stdin=$(cut -d '|' -f3 < temp | tr ' ' '\n')
+    option=$(cut -d '|' -f4 < temp | tr ' ' '\n')
+    rm temp
+
+    # Run the program with the given arguments and stdin 
+    # Run the program with the given arguments and stdin
+
+    # Options apply when comparing both 
+    # stdout and stderr to the correct output
+
+    # Run the program with the given arguments and stdin
+    output=$(echo "$stdin" | $filename $arg 2>/dev/null)
+    exitStatus=$?
+
+    output=$(echo "$stdin" | \
+            $filename $arg 2>/dev/null ; printf x)
+    output=${output%x}
+
+    stderr=$(echo "$stdin" | $filename $arg 2>&1 1>/dev/null)
+    errExitStatus=$?
+
+    stderr=$(echo "$stdin" | \
+            $filename $arg 2>&1 1>/dev/null ; printf x)
+    stderr=${stderr%x}
+
+    expectOutput=$(echo "$stdin" | \
+                  $solutionFile $arg 2>/dev/null)
+    expectExitStatus=$?
+
+    expectOutput=$(echo "$stdin" | \
+                  $solutionFile $arg 2>/dev/null ; printf x)
+    expectOutput=${expectOutput%x}
+
+    expectStderr=$(echo "$stdin" | \
+                  $solutionFile $arg 2>&1 1>/dev/null)
+    expectedErrExitStatus=$?
+
+    expectStderr=$(echo "$stdin" | \
+                  $solutionFile $arg 2>&1 1>/dev/null ; printf x)
+    expectStderr=${expectStderr%x}
+
+    outputSize=$(echo "$stdin" | \
+                $filename $arg 2>/dev/null | wc -c)
+
+    stderrSize=$(echo "$stdin" | \
+                $filename $arg 2>&1 1>/dev/null | wc -c)
+
+    expectOutputSize=$(echo "$stdin" | \
+                      $solutionFile $arg 2>/dev/null | wc -c)
+
+    expectstderrSize=$(echo "$stdin" | \
+                      $solutionFile $arg 2>&1 1>/dev/null | wc -c)
+
+    outputNewline=$(echo "$output" | cat -A | grep -c "$")
+    stderrNewline=$(echo "$stderr" | cat -A | grep -c "$")
+    expectOutputNewline=$(echo "$expectOutput" | cat -A | grep -c "$")
+    expectStderrNewline=$(echo "$expectStderr" | cat -A | grep -c "$")
+
+    # get the line difference
+    stdoutDiff=$((expectOutputNewline - outputNewline))
+    stderrDiff=$((expectStderrNewline - stderrNewline))
+    
+    # options 
+    if echo "$option" | grep -q "b"; then
+        output=$(echo "$output" | grep -vE '^$')
+        expectOutput=$(echo "$expectOutput" | grep -vE '^$')
+        stderr=$(echo "$stderr" | grep -vE '^$')
+        expectStderr=$(echo "$expectStderr" | grep -vE '^$')
+    fi
+    if echo "$option" | grep -q "c"; then
+        output=$(echo "$output" | tr '[:upper:]' '[:lower:]')
+        expectOutput=$(echo "$expectOutput" | tr '[:upper:]' '[:lower:]')
+        stderr=$(echo "$stderr" | tr '[:upper:]' '[:lower:]')
+        expectStderr=$(echo "$expectStderr" | tr '[:upper:]' '[:lower:]')
+    fi
+    if echo "$option" | grep -q "d"; then
+        output=$(echo "$output" | sed 's/[^0-9\n]//g')
+        expectOutput=$(echo "$expectOutput" | sed 's/[^0-9\n]//g')
+        stderr=$(echo "$stderr" | sed 's/[^0-9\n]//g')
+        expectStderr=$(echo "$expectStderr" | sed 's/[^0-9\n]//g')
+    fi
+    if echo "$option" | grep -q "w"; then
+        output=$(echo "$output" | tr -d ' \t')
+        expectOutput=$(echo "$expectOutput" | tr -d ' \t')
+        stderr=$(echo "$stderr" | tr -d ' \t')
+        expectStderr=$(echo "$expectStderr" | tr -d ' \t')
+    fi
+
+    # check if there is missing newline
+
+    # Printing the error messages base on the error
+    # when no expectOutput but there is a output
+    if [ -z "$expectOutput" ] && [ -n "$output" ]; then
+        echo "* Test $testName failed."
+        echo "--- No stdout expected, these $outputSize bytes produced:"
+        echo "$output"
+        fail=$((fail + 1))
+    # when expectOutput by there is no output
+    elif [ -z "$output" ] && [ -n "$expectOutput" ]; then
+        echo "* Test $testName failed."
+        echo "--- No stdout produced, these $expectOutputSize bytes expected:"
+        echo "$expectOutput"
+        fail=$((fail + 1))
+    # other test fail case
+    elif [ "$output" != "$expectOutput" ] || 
+    [ "$stderr" != "$expectStderr" ] || 
+    [ "$exitStatus" != "$expectExitStatus" ] || 
+    [ "$errExitStatus" != "$expectedErrExitStatus" ] || 
+    [ "$stdoutDiff" != 0 ] || [ "$stderrDiff" != 0 ]; then
+        echo "* Test $testName failed."
+        
+        # when there is one missing or extra newline
+        if [ "$stdoutDiff" = 1 ] || [ "$stderrDiff" = 1 ] ||
+            [ "$stdoutDiff" = -1 ] || [ "$stderrDiff" = -1 ]; then
+            if [ "$stdoutDiff" = 1 ]; then
+                echo "Missing newline at end of stdout"
+            fi
+            if [ "$stderrDiff" = 1 ]; then
+                echo "Missing newline at end of stderr"
+            fi
+            if [ "$stdoutDiff" = -1 ]; then
+                echo "Extra newline at end of stdout"
+            fi
+            if [ "$stderrDiff" = -1 ]; then
+                echo "Extra newline at end of stderr"
+            fi
+            if [ "$exitStatus" != "$expectExitStatus" ]; then
+                echo -n "Exit status of $exitStatus " && 
+                echo "incorrect should be $expectExitStatus"
+            fi
+            fail=$((fail + 1))
+            continue
+        fi
+        
+        #other cases 
+        if [ "$output" != "$expectOutput" ]; then
+            echo "--- Incorrect stdout of $outputSize bytes:"
+            echo "$output"
+            echo "--- Correct stdout is these $expectOutputSize bytes:"
+            echo "$expectOutput"
+        fi
+
+        if [ "$stderr" != "$expectStderr" ]; then
+            echo "--- Incorrect stderr of $stderrSize bytes:"
+            echo "$stderr"
+            echo "--- Correct stderr is these $expectstderrSize bytes:"
+            echo "$expectStderr"
+        fi
+
+        if [ "$exitStatus" != "$expectExitStatus" ]; then
+            echo -n "Exit status of $exitStatus " && 
+            echo "incorrect should be $expectExitStatus"
+        fi
+
+        fail=$((fail + 1))
+    else
+        pass=$((pass + 1))
+        echo "* Test $testName passed."
+    fi
+
+done < "$testFile"
+
+echo "** $pass tests passed, $fail tests failed"

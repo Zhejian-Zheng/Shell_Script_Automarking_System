@@ -1,0 +1,57 @@
+#!/bin/dash
+
+if [ ! -d ".give" ]; then
+    echo "give-fetch: give directory .give not found" >&2
+    exit 1
+fi
+
+# Check if the number of arguments is at least 2 and at most 3
+if [ $# -lt 2 ] || [ $# -gt 3 ]; then
+    echo "usage: give-fetch <assignment> <zid> [n]" >&2
+    exit 1
+fi
+
+assignment=$1
+zid=$2
+
+# check if the assignment is exist
+if [ ! -d ".give/$assignment" ]; then
+    echo "give-fetch: assignment $assignment not found" >&2
+    exit 1
+fi
+
+if [ ! -d ".give/$assignment/$zid" ]; then
+    echo "give-fetch: submission $n not found for $assignment" >&2
+    exit 1
+fi
+
+subNum=$(wc -l < ".give/$assignment/$zid/_RECORD")
+n=$subNum
+
+# Override n if the third argument is provided
+if [ $# -eq 3 ]; then
+    n=$3
+fi
+
+# Non-positive integers specify submissions relative to the last submission
+# Zero specifies the last submission, 
+# -1 the second-last submission, -2 the third-last submission an so on.
+
+if [ "$n" -le "0" ]; then
+    n=$((subNum + n))
+fi
+
+# Check if the submission directory exists
+if [ ! -d ".give/$assignment/$zid/$n" ]; then
+    echo "give-fetch: submission $n not found for $assignment" >&2
+    exit 1
+fi
+
+for file in .give/"$assignment"/"$zid"/"$n"/*; do
+    filename=$(basename "$file")
+    if [ "$filename" != "_TIMESTAMP" ]; then
+        cat "$file"
+    fi
+done
+
+
